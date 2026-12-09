@@ -3,6 +3,10 @@
   "appName": "RK Music",
   "webDir": ".",
   "bundledWebRuntime": false,
+  "server": {
+    "url": "https://rkthedeveloper28-afk.github.io/rk-music/",
+    "cleartext": true
+  },
   "android": {
     "allowMixedContent": true
   }
