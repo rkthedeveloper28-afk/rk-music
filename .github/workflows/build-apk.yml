@@ -27,39 +27,51 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Clean Web Root & Install Capacitor
+      - name: Prepare Web Files & Auto-Detect Logo
         run: |
+          sudo apt-get update && sudo apt-get install -y imagemagick
           mkdir -p web_build
-          cp index.html style.css app.js manifest.json sw.js logo.jpg web_build/
+          cp index.html style.css app.js manifest.json sw.js web_build/
+
+          LOGO_FILE=$(find . -maxdepth 2 -iname "logo.*" ! -path "./.git/*" | head -n 1)
+          if [ -n "$LOGO_FILE" ]; then
+            echo "Found logo: $LOGO_FILE"
+            convert "$LOGO_FILE" web_build/logo.jpg
+            convert "$LOGO_FILE" -resize 512x512 app_icon.png
+          else
+            echo "No logo file found, generating fallback RK icon"
+            convert -size 512x512 xc:#070b14 -fill "#38bdf8" -gravity center -pointsize 180 -annotate +0+0 "RK" web_build/logo.jpg
+            convert web_build/logo.jpg app_icon.png
+          fi
+
           sed -i 's/"webDir": "."/"webDir": "web_build"/' capacitor.config.json
           npm install
           npx cap add android
 
-     - name: Apply App Icon & Android Permissions
-    run: |
-      sudo apt-get update && sudo apt-get install -y imagemagick
-      rm -rf android/app/src/main/res/mipmap-anydpi-v26
-      for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-        mkdir -p android/app/src/main/res/$dir
-        rm -f android/app/src/main/res/$dir/ic_launcher*
-        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher.png
-        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher_round.png
-        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher_foreground.png
-      done
+      - name: Apply App Icon & Android Permissions
+        run: |
+          rm -rf android/app/src/main/res/mipmap-anydpi-v26
+          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+            mkdir -p android/app/src/main/res/$dir
+            rm -f android/app/src/main/res/$dir/ic_launcher*
+            cp app_icon.png android/app/src/main/res/$dir/ic_launcher.png
+            cp app_icon.png android/app/src/main/res/$dir/ic_launcher_round.png
+            cp app_icon.png android/app/src/main/res/$dir/ic_launcher_foreground.png
+          done
 
-      MANIFEST="android/app/src/main/AndroidManifest.xml"
-      sed -i '/<application/i \
-      <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\
-      <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\
-      <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\
-      <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\
-      <uses-permission android:name="android.permission.RECORD_AUDIO" />\
-      <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\
-      <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\
-      <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />\
-      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' $MANIFEST
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i '/<application/i \
+          <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\
+          <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\
+          <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\
+          <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\
+          <uses-permission android:name="android.permission.RECORD_AUDIO" />\
+          <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\
+          <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\
+          <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />\
+          <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' $MANIFEST
 
-      npx cap sync android
+          npx cap sync android
 
       - name: Build Debug APK with Gradle
         run: |
