@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#070b14" />
-  <title>RK Media Pro</title>
+  <title>RK Music</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
@@ -13,17 +13,17 @@
   <div id="permModal" class="perm-overlay">
     <div class="perm-card">
       <div class="perm-logo">RK</div>
-      <h2>Device Access Required</h2>
-      <p>Grant permissions to play local music, run movies in audio-only mode, connect nearby devices, and enable lock-screen controls.</p>
+      <h2>RK Music — Permissions</h2>
+      <p>Allow access to play local songs, run movies in audio-only mode, record via external mics, and enable lock-screen controls.</p>
       <ul class="perm-list">
         <li>🎵 Music &amp; Audio Files</li>
         <li>🎬 Videos &amp; Photos (Audio-Only Movie Mode)</li>
-        <li>📡 Nearby Devices (Bluetooth / Earbuds)</li>
-        <li>🎙️ Microphone (Live Voice Visualizer)</li>
+        <li>📡 Nearby Devices (Bluetooth / External Mic)</li>
+        <li>🎙️ Microphone (Built-in &amp; External Audio Recording)</li>
         <li>🔔 Notifications (Background Player)</li>
       </ul>
       <button id="grantPermBtn" class="btn-glow">Allow All Permissions</button>
-      <button id="skipPermBtn" class="btn-text">Continue to Player</button>
+      <button id="skipPermBtn" class="btn-text">Continue to RK Music</button>
     </div>
   </div>
 
@@ -33,30 +33,40 @@
       <div class="brand">
         <span class="logo-badge">RK</span>
         <div>
-          <h1>RK Media Pro</h1>
+          <h1>RK Music</h1>
           <p id="statusText">Offline Ready • Local Engine</p>
         </div>
       </div>
       <div class="top-btns">
-        <button id="eqBtn" class="chip-btn">EQ</button>
-        <button id="clearSavedBtn" class="chip-btn" title="Clear Saved Library">🗑️</button>
+        <button id="listsHeaderBtn" class="chip-btn" title="Open Saved Lists">📋 Lists</button>
+        <button id="eqBtn" class="chip-btn" title="Equalizer">EQ</button>
         <button id="permReopenBtn" class="chip-btn" title="Permissions">⚙️</button>
       </div>
     </header>
 
     <!-- Mode Switcher Tabs -->
     <nav class="mode-tabs">
-      <button class="tab active" data-mode="music">🎵 All Media</button>
+      <button class="tab active" data-mode="lists">📋 Lists</button>
       <button class="tab" data-mode="movie">🎬 Movie Audio</button>
-      <button class="tab" data-mode="mic">🎙️ Live Mic</button>
+      <button class="tab" data-mode="record">🎙️ Record</button>
+      <button class="tab" data-mode="online">🌐 Online</button>
       <button class="tab" data-mode="apps">🚀 Apps</button>
     </nav>
 
-    <!-- Media Loader & Search -->
+    <!-- Media Loader & Search (Visible in Lists & Movie Audio modes) -->
     <div class="loader-bar" id="loaderBar">
-      <label class="btn-primary" for="mediaInput">+ Add Songs / Movies</label>
+      <label class="btn-primary" for="mediaInput">+ Add Files</label>
       <input type="file" id="mediaInput" accept="audio/*,video/*,.mkv,.mp4,.mp3,.m4a,.flac,.wav,.ogg" multiple hidden />
-      <input type="search" id="searchInput" placeholder="Search saved tracks or movies..." />
+      <input type="search" id="searchInput" placeholder="Search saved lists..." />
+    </div>
+
+    <!-- Filter Pills (Visible in Lists Mode) -->
+    <div class="filter-row" id="filterRow">
+      <button class="filter-pill active" data-filter="all">All</button>
+      <button class="filter-pill" data-filter="song">🎵 Songs</button>
+      <button class="filter-pill" data-filter="movie">🎬 Movies</button>
+      <button class="filter-pill" data-filter="rec">🎙️ Recordings</button>
+      <button id="clearSavedBtn" class="filter-pill danger" title="Clear All">🗑️ Clear</button>
     </div>
 
     <!-- Collapsible 5-Band Equalizer -->
@@ -82,13 +92,13 @@
     <!-- Visualizer & Now Playing Deck -->
     <section class="deck">
       <div class="badge-row">
-        <span id="mediaTypeBadge" class="type-badge">AUDIO ENGINE</span>
-        <span id="btStatus" class="bt-badge">📡 Nearby Ready</span>
+        <span id="mediaTypeBadge" class="type-badge">RK AUDIO ENGINE</span>
+        <span id="btStatus" class="bt-badge">📡 Offline Ready</span>
       </div>
       <canvas id="visualizer"></canvas>
       <div class="now-meta">
         <h2 id="trackTitle">No media playing</h2>
-        <p id="trackSub">Add songs or select any movie file to play its audio track</p>
+        <p id="trackSub">Add songs, movies, or record audio to build your list</p>
       </div>
       <div class="seek-row">
         <span id="curTime">0:00</span>
@@ -104,14 +114,57 @@
       </div>
     </section>
 
-    <!-- Playlist -->
+    <!-- 1. SAVED PLAYLISTS VIEW -->
     <main class="list-box" id="playlistContainer">
       <ul id="playlist" class="playlist">
-        <li class="empty">Tap <strong>+ Add Songs / Movies</strong> to load and save your offline playlist.</li>
+        <li class="empty">Tap <strong>+ Add Files</strong> or use <strong>🎙️ Record</strong> / <strong>🌐 Online</strong> to add tracks to your list.</li>
       </ul>
     </main>
 
-    <!-- Connected Daily Apps Hub -->
+    <!-- 2. EXTERNAL & BUILT-IN MIC RECORDER VIEW -->
+    <main class="panel-box hidden" id="recordContainer">
+      <div class="rec-card">
+        <h3>🎙️ Audio Recorder (Built-in &amp; External Mic)</h3>
+        <div class="mic-select-row">
+          <select id="micDeviceSelect">
+            <option value="">Default / Auto Microphone</option>
+          </select>
+          <button id="refreshMicBtn" class="chip-btn" title="Scan External Mics">🔄</button>
+        </div>
+        <input type="text" id="recNameInput" placeholder="Recording name (optional)..." />
+        <div id="recTimer" class="rec-timer">00:00</div>
+        <div class="rec-actions">
+          <button id="startRecBtn" class="btn-record">⏺ Start Recording</button>
+          <button id="stopRecBtn" class="btn-stop" disabled>⏹ Save to List</button>
+        </div>
+        <p class="hint-text">Plug in wired/Bluetooth external mic and tap 🔄 if not listed.</p>
+      </div>
+    </main>
+
+    <!-- 3. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER VIEW -->
+    <main class="panel-box hidden" id="onlineContainer">
+      <div class="online-card">
+        <div class="net-banner" id="netBanner">Checking connection...</div>
+
+        <!-- Paste Direct Link -->
+        <div class="url-box">
+          <input type="url" id="directUrlInput" placeholder="Paste direct audio link (.mp3, .m4a, .wav)..." />
+          <button id="downloadUrlBtn" class="btn-primary">⬇ Save</button>
+        </div>
+
+        <!-- Search Songs Online -->
+        <div class="url-box">
+          <input type="search" id="onlineSearchInput" placeholder="Search song name or artist online..." />
+          <button id="onlineSearchBtn" class="btn-primary">🔍 Search</button>
+        </div>
+
+        <ul id="onlineResults" class="playlist online-list">
+          <li class="empty">Requires internet connection to search songs or save direct audio links into your offline list.</li>
+        </ul>
+      </div>
+    </main>
+
+    <!-- 4. CONNECTED DAILY APPS HUB -->
     <main class="apps-grid hidden" id="appsContainer">
       <a class="app-tile" href="intent://#Intent;package=com.whatsapp;end"><span>💬</span><strong>WhatsApp</strong></a>
       <a class="app-tile" href="intent://#Intent;package=com.google.android.youtube;end"><span>▶️</span><strong>YouTube</strong></a>
@@ -122,8 +175,8 @@
     </main>
   </div>
 
-  <!-- Audio-Only Engine (Decodes both Audio & Video files without rendering video frames) -->
-  <audio id="audioEngine" preload="metadata"></audio>
+  <!-- Audio-Only Engine -->
+  <audio id="audioEngine" crossorigin="anonymous" preload="metadata"></audio>
   <script src="app.js"></script>
 </body>
 </html>
