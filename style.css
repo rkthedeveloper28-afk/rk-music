@@ -447,7 +447,48 @@ select {
   font-weight: 800;
   cursor: pointer;
 }
+/* Sound Bar (Volume + Boost) */
+.sound-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  padding: 6px 10px;
+  border-radius: 10px;
+  margin-top: 2px;
+}
 
+.sound-btn {
+  background: none;
+  border: none;
+  font-size: 1.05rem;
+  cursor: pointer;
+  line-height: 1;
+}
+
+#volumeBar {
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+#volumeBar.boosted {
+  accent-color: var(--movie);
+}
+
+.vol-label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--muted);
+  min-width: 38px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.vol-label.boosted {
+  color: var(--movie);
+}
 /* Playlist & Panels */
 .list-box,
 .panel-box {
