@@ -2,9 +2,18 @@ const audio = document.getElementById("audioEngine");
 const permModal = document.getElementById("permModal");
 const grantPermBtn = document.getElementById("grantPermBtn");
 const skipPermBtn = document.getElementById("skipPermBtn");
-const permReopenBtn = document.getElementById("permReopenBtn");
-const listsHeaderBtn = document.getElementById("listsHeaderBtn");
+
+// Settings Modal Elements
+const settingsModal = document.getElementById("settingsModal");
+const openSettingsBtn = document.getElementById("openSettingsBtn");
+const closeSettingsBtn = document.getElementById("closeSettingsBtn");
+const settingsPermBtn = document.getElementById("settingsPermBtn");
+const settingsMicScanBtn = document.getElementById("settingsMicScanBtn");
 const clearSavedBtn = document.getElementById("clearSavedBtn");
+const speedSelect = document.getElementById("speedSelect");
+const installAppBtn = document.getElementById("installAppBtn");
+
+const listsHeaderBtn = document.getElementById("listsHeaderBtn");
 const mediaInput = document.getElementById("mediaInput");
 const searchInput = document.getElementById("searchInput");
 const playlistEl = document.getElementById("playlist");
@@ -57,11 +66,12 @@ const canvas = document.getElementById("visualizer");
 const ctx = canvas.getContext("2d");
 
 let library = [];
-let currentMode = "lists"; // "lists" | "movie" | "record" | "online" | "apps"
-let listFilter = "all"; // "all" | "song" | "movie" | "rec"
+let currentMode = "lists";
+let listFilter = "all";
 let currentIndex = -1;
 let isShuffle = false;
 let repeatMode = "all";
+let deferredInstallPrompt = null;
 
 // Web Audio & Recorder State
 let audioCtx, analyser, filters = [];
@@ -76,7 +86,50 @@ const PRESETS = {
 };
 
 // ==========================================
-// 1. INDEXEDDB OFFLINE PLAYLIST STORAGE
+// 0. NATIVE APP INSTALL PROMPT (WebAPK)
+// ==========================================
+window.addEventListener("beforeinstallprompt", (e) => {
+  e.preventDefault();
+  deferredInstallPrompt = e;
+  installAppBtn.classList.remove("hidden");
+});
+
+installAppBtn.addEventListener("click", async () => {
+  if (!deferredInstallPrompt) return;
+  deferredInstallPrompt.prompt();
+  const { outcome } = await deferredInstallPrompt.userChoice;
+  if (outcome === "accepted") {
+    installAppBtn.classList.add("hidden");
+    settingsModal.classList.add("hidden");
+  }
+  deferredInstallPrompt = null;
+});
+
+// ==========================================
+// 1. SETTINGS MODAL & EXTRA OPTIONS
+// ==========================================
+openSettingsBtn.addEventListener("click", () => settingsModal.classList.remove("hidden"));
+closeSettingsBtn.addEventListener("click", () => settingsModal.classList.add("hidden"));
+
+settingsPermBtn.addEventListener("click", () => {
+  settingsModal.classList.add("hidden");
+  permModal.classList.remove("hidden");
+});
+
+settingsMicScanBtn.addEventListener("click", async () => {
+  await requestDevicePermissions();
+  await populateMicrophones();
+  settingsModal.classList.add("hidden");
+  statusText.textContent = "External microphones rescanned";
+});
+
+speedSelect.addEventListener("change", () => {
+  audio.playbackRate = Number(speedSelect.value);
+  statusText.textContent = `Speed set to ${speedSelect.value}x`;
+});
+
+// ==========================================
+// 2. INDEXEDDB OFFLINE PLAYLIST STORAGE
 // ==========================================
 const DB_NAME = "RKMusicOfflineDB";
 const STORE_NAME = "tracks";
@@ -102,7 +155,7 @@ async function addTrackToDB(entry) {
       title: entry.title,
       ext: entry.ext,
       fileExt: entry.fileExt,
-      kind: entry.kind, // "song" | "movie" | "rec"
+      kind: entry.kind,
       blob: entry.blob
     });
     req.onsuccess = () => resolve(req.result);
@@ -156,11 +209,12 @@ clearSavedBtn.addEventListener("click", async () => {
   trackTitle.textContent = "List cleared";
   trackSub.textContent = "Add files, record audio, or save songs online";
   statusText.textContent = "0 saved in RK Music";
+  settingsModal.classList.add("hidden");
   renderList();
 });
 
 // ==========================================
-// 2. EXPORT / DOWNLOAD TO DEVICE FOLDER
+// 3. EXPORT / DOWNLOAD TO DEVICE FOLDER
 // ==========================================
 function exportTrackToDevice(item) {
   const safeName = item.title.replace(/[\\/:*?"<>|]/g, "_").trim() || "RK_Music_Track";
@@ -181,7 +235,7 @@ function exportTrackToDevice(item) {
 }
 
 // ==========================================
-// 3. STARTUP PERMISSION HANDLER & EXTERNAL MIC SCAN
+// 4. STARTUP PERMISSIONS & EXTERNAL MIC SCAN
 // ==========================================
 async function populateMicrophones() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
@@ -230,14 +284,13 @@ if (localStorage.getItem("rk_music_perms") === "true") {
 
 grantPermBtn.addEventListener("click", requestDevicePermissions);
 skipPermBtn.addEventListener("click", () => permModal.classList.add("hidden"));
-permReopenBtn.addEventListener("click", () => permModal.classList.remove("hidden"));
 refreshMicBtn.addEventListener("click", async () => {
   await requestDevicePermissions();
   await populateMicrophones();
 });
 
 // ==========================================
-// 4. WEB AUDIO GRAPH & 5-BAND EQUALIZER
+// 5. WEB AUDIO GRAPH & 5-BAND EQUALIZER
 // ==========================================
 function initAudioGraph() {
   if (audioCtx) return;
@@ -291,7 +344,7 @@ function renderVisualizer() {
 }
 
 // ==========================================
-// 5. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
+// 6. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
 // ==========================================
 mediaInput.addEventListener("change", async (e) => {
   const files = Array.from(e.target.files);
@@ -321,7 +374,7 @@ mediaInput.addEventListener("change", async (e) => {
 });
 
 // ==========================================
-// 6. RECORD AUDIO (BUILT-IN & EXTERNAL MIC) -> SAVE TO LIST
+// 7. RECORD AUDIO (BUILT-IN & EXTERNAL MIC)
 // ==========================================
 startRecBtn.addEventListener("click", async () => {
   try {
@@ -409,7 +462,7 @@ stopRecBtn.addEventListener("click", () => {
 });
 
 // ==========================================
-// 7. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
+// 8. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
 // ==========================================
 function updateNetworkStatus() {
   if (navigator.onLine) {
@@ -502,7 +555,7 @@ onlineSearchBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 8. PLAYLIST RENDERING (WITH EXPORT BUTTON) & PLAYBACK
+// 9. PLAYLIST RENDERING & PLAYBACK
 // ==========================================
 function renderList() {
   const q = searchInput.value.trim().toLowerCase();
@@ -540,12 +593,10 @@ function renderList() {
     `;
 
     li.querySelector(".track-label").addEventListener("click", () => playIndex(item.idx));
-
     li.querySelector(".export-btn").addEventListener("click", (ev) => {
       ev.stopPropagation();
       exportTrackToDevice(item);
     });
-
     li.querySelector(".del-btn").addEventListener("click", async (ev) => {
       ev.stopPropagation();
       await deleteTrackFromDB(item.id);
@@ -584,6 +635,7 @@ function playIndex(idx) {
   currentIndex = idx;
   const item = library[idx];
   audio.src = item.url;
+  audio.playbackRate = Number(speedSelect.value);
   audio.play();
 
   trackTitle.textContent = item.title;
@@ -607,7 +659,8 @@ function playIndex(idx) {
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: item.title,
-      artist: "RK Music"
+      artist: "RK Music",
+      artwork: [{ src: "logo.png", sizes: "512x512", type: "image/png" }]
     });
     navigator.mediaSession.setActionHandler("play", () => { audio.play(); playBtn.textContent = "⏸"; });
     navigator.mediaSession.setActionHandler("pause", () => { audio.pause(); playBtn.textContent = "▶"; });
