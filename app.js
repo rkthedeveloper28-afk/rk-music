@@ -719,7 +719,7 @@ function playIndex(idx) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: item.title,
       artist: "RK Music",
-      artwork: [{ src: "logo.png", sizes: "512x512", type: "image/png" }]
+      artwork: [{ src: "logo.jpg", sizes: "512x512", type: "image/jpeg" }]
     });
     navigator.mediaSession.setActionHandler("play", () => { audio.play(); playBtn.textContent = "⏸"; });
     navigator.mediaSession.setActionHandler("pause", () => { audio.pause(); playBtn.textContent = "▶"; });
