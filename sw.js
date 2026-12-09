@@ -1,4 +1,4 @@
-const CACHE_NAME = "rk-media-pro-v1";
+const CACHE_NAME = "rk-music-v2";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -24,6 +24,10 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
+  // Always let online song search & external audio URLs go to the network
+  if (!event.request.url.startsWith(self.location.origin)) {
+    return;
+  }
   event.respondWith(
     caches.match(event.request).then((cached) => cached || fetch(event.request))
   );
