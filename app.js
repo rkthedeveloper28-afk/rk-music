@@ -3,6 +3,7 @@ const permModal = document.getElementById("permModal");
 const grantPermBtn = document.getElementById("grantPermBtn");
 const skipPermBtn = document.getElementById("skipPermBtn");
 const permReopenBtn = document.getElementById("permReopenBtn");
+const listsHeaderBtn = document.getElementById("listsHeaderBtn");
 const clearSavedBtn = document.getElementById("clearSavedBtn");
 const mediaInput = document.getElementById("mediaInput");
 const searchInput = document.getElementById("searchInput");
@@ -25,20 +26,47 @@ const eqPanel = document.getElementById("eqPanel");
 const eqPreset = document.getElementById("eqPreset");
 const eqSliders = document.querySelectorAll(".eq-band");
 const tabs = document.querySelectorAll(".tab");
+const filterPills = document.querySelectorAll(".filter-pill[data-filter]");
+
+// Containers
 const playlistContainer = document.getElementById("playlistContainer");
+const recordContainer = document.getElementById("recordContainer");
+const onlineContainer = document.getElementById("onlineContainer");
 const appsContainer = document.getElementById("appsContainer");
 const loaderBar = document.getElementById("loaderBar");
+const filterRow = document.getElementById("filterRow");
+
+// Recorder Elements
+const micDeviceSelect = document.getElementById("micDeviceSelect");
+const refreshMicBtn = document.getElementById("refreshMicBtn");
+const recNameInput = document.getElementById("recNameInput");
+const recTimer = document.getElementById("recTimer");
+const startRecBtn = document.getElementById("startRecBtn");
+const stopRecBtn = document.getElementById("stopRecBtn");
+
+// Online Downloader Elements
+const netBanner = document.getElementById("netBanner");
+const directUrlInput = document.getElementById("directUrlInput");
+const downloadUrlBtn = document.getElementById("downloadUrlBtn");
+const onlineSearchInput = document.getElementById("onlineSearchInput");
+const onlineSearchBtn = document.getElementById("onlineSearchBtn");
+const onlineResults = document.getElementById("onlineResults");
+
+// Visualizer
 const canvas = document.getElementById("visualizer");
 const ctx = canvas.getContext("2d");
 
 let library = [];
-let currentMode = "music"; // "music" | "movie" | "mic" | "apps"
+let currentMode = "lists"; // "lists" | "movie" | "record" | "online" | "apps"
+let listFilter = "all"; // "all" | "song" | "movie" | "rec"
 let currentIndex = -1;
 let isShuffle = false;
 let repeatMode = "all";
 
-// Web Audio API Nodes
-let audioCtx, analyser, filters = [], micStream = null, micSource = null;
+// Web Audio & Recorder State
+let audioCtx, analyser, filters = [];
+let mediaRecorder = null, recordedChunks = [], recStream = null, recInterval = null, recSeconds = 0;
+
 const EQ_FREQS = [60, 230, 910, 3600, 14000];
 const PRESETS = {
   flat: [0, 0, 0, 0, 0],
@@ -48,10 +76,10 @@ const PRESETS = {
 };
 
 // ==========================================
-// 1. INDEXEDDB OFFLINE PLAYLIST PERSISTENCE
+// 1. INDEXEDDB OFFLINE PLAYLIST STORAGE
 // ==========================================
-const DB_NAME = "RKMediaProDB";
-const STORE_NAME = "savedMedia";
+const DB_NAME = "RKMusicOfflineDB";
+const STORE_NAME = "tracks";
 
 function openMediaDB() {
   return new Promise((resolve, reject) => {
@@ -66,21 +94,25 @@ function openMediaDB() {
   });
 }
 
-async function saveFilesToDB(fileObjects) {
+async function addTrackToDB(entry) {
+  const db = await openMediaDB();
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, "readwrite");
+    const req = tx.objectStore(STORE_NAME).add({
+      title: entry.title,
+      ext: entry.ext,
+      kind: entry.kind, // "song" | "movie" | "rec"
+      blob: entry.blob
+    });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function deleteTrackFromDB(id) {
   const db = await openMediaDB();
   const tx = db.transaction(STORE_NAME, "readwrite");
-  const store = tx.objectStore(STORE_NAME);
-  for (const item of fileObjects) {
-    store.add({
-      title: item.title,
-      ext: item.ext,
-      isMovie: item.isMovie,
-      blob: item.blob
-    });
-  }
-  return new Promise((resolve) => {
-    tx.oncomplete = () => resolve();
-  });
+  tx.objectStore(STORE_NAME).delete(id);
 }
 
 async function loadSavedLibrary() {
@@ -90,24 +122,23 @@ async function loadSavedLibrary() {
     const req = tx.objectStore(STORE_NAME).getAll();
     req.onsuccess = () => {
       const records = req.result || [];
-      if (records.length) {
-        library = records.map((rec) => ({
-          title: rec.title,
-          ext: rec.ext,
-          isMovie: rec.isMovie,
-          url: URL.createObjectURL(rec.blob)
-        }));
-        statusText.textContent = `${library.length} saved offline tracks`;
-        renderList();
-      }
+      library = records.map((rec) => ({
+        id: rec.id,
+        title: rec.title,
+        ext: rec.ext,
+        kind: rec.kind || (rec.isMovie ? "movie" : "song"),
+        url: URL.createObjectURL(rec.blob)
+      }));
+      statusText.textContent = `${library.length} saved in RK Music`;
+      renderList();
     };
   } catch (e) {
-    console.warn("IndexedDB load skipped:", e);
+    console.warn("DB load skipped:", e);
   }
 }
 
 clearSavedBtn.addEventListener("click", async () => {
-  if (!confirm("Clear all saved songs and movies from offline app memory?")) return;
+  if (!confirm("Clear all saved songs, movie audio, and recordings from RK Music?")) return;
   audio.pause();
   library.forEach((item) => URL.revokeObjectURL(item.url));
   library = [];
@@ -115,15 +146,32 @@ clearSavedBtn.addEventListener("click", async () => {
   const db = await openMediaDB();
   const tx = db.transaction(STORE_NAME, "readwrite");
   tx.objectStore(STORE_NAME).clear();
-  trackTitle.textContent = "Library cleared";
-  trackSub.textContent = "Tap + Add Songs / Movies to load media";
-  statusText.textContent = "Offline Ready • 0 tracks";
+  trackTitle.textContent = "List cleared";
+  trackSub.textContent = "Add files, record audio, or save songs online";
+  statusText.textContent = "0 saved in RK Music";
   renderList();
 });
 
 // ==========================================
-// 2. STARTUP PERMISSION HANDLER
+// 2. STARTUP PERMISSION HANDLER & EXTERNAL MIC SCAN
 // ==========================================
+async function populateMicrophones() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter((d) => d.kind === "audioinput");
+    micDeviceSelect.innerHTML = `<option value="">Default / Auto Microphone</option>`;
+    mics.forEach((mic, i) => {
+      const opt = document.createElement("option");
+      opt.value = mic.deviceId;
+      opt.textContent = mic.label || `External / Internal Mic ${i + 1}`;
+      micDeviceSelect.appendChild(opt);
+    });
+  } catch (e) {
+    console.warn("Mic list unavailable:", e);
+  }
+}
+
 async function requestDevicePermissions() {
   statusText.textContent = "Requesting device permissions...";
   try {
@@ -133,26 +181,32 @@ async function requestDevicePermissions() {
     if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
       const s = await navigator.mediaDevices.getUserMedia({ audio: true });
       s.getTracks().forEach((t) => t.stop());
+      await populateMicrophones();
     }
     if (navigator.bluetooth && navigator.bluetooth.getAvailability) {
       const btAvail = await navigator.bluetooth.getAvailability();
-      btStatus.textContent = btAvail ? "📡 Bluetooth Ready" : "📡 Nearby Ready";
+      btStatus.textContent = btAvail ? "📡 Bluetooth Ready" : "📡 Offline Ready";
     }
   } catch (err) {
-    console.warn("Permission prompt finished:", err);
+    console.warn("Permission notice:", err);
   }
-  localStorage.setItem("rk_perms_prompted", "true");
+  localStorage.setItem("rk_music_perms", "true");
   permModal.classList.add("hidden");
-  statusText.textContent = "Permissions Configured • Offline Ready";
+  statusText.textContent = "Permissions Ready • RK Music";
 }
 
-if (localStorage.getItem("rk_perms_prompted") === "true") {
+if (localStorage.getItem("rk_music_perms") === "true") {
   permModal.classList.add("hidden");
+  populateMicrophones();
 }
 
 grantPermBtn.addEventListener("click", requestDevicePermissions);
 skipPermBtn.addEventListener("click", () => permModal.classList.add("hidden"));
 permReopenBtn.addEventListener("click", () => permModal.classList.remove("hidden"));
+refreshMicBtn.addEventListener("click", async () => {
+  await requestDevicePermissions();
+  await populateMicrophones();
+});
 
 // ==========================================
 // 3. WEB AUDIO GRAPH & 5-BAND EQUALIZER
@@ -174,9 +228,7 @@ function initAudioGraph() {
   });
 
   source.connect(filters[0]);
-  for (let i = 0; i < filters.length - 1; i++) {
-    filters[i].connect(filters[i + 1]);
-  }
+  for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
   filters[4].connect(analyser);
   analyser.connect(audioCtx.destination);
   renderVisualizer();
@@ -199,39 +251,221 @@ function renderVisualizer() {
   let x = 0;
   for (let i = 0; i < data.length; i++) {
     const h = (data[i] / 255) * canvas.height * 0.9;
-    ctx.fillStyle = currentMode === "movie" ? "#f43f5e" : "#38bdf8";
+    const item = library[currentIndex];
+    ctx.fillStyle = mediaRecorder && mediaRecorder.state === "recording"
+      ? "#10b981"
+      : item && item.kind === "movie"
+      ? "#f43f5e"
+      : "#38bdf8";
     ctx.fillRect(x, canvas.height - h, w - 2, h);
     x += w;
   }
 }
 
 // ==========================================
-// 4. LOAD SONGS & MOVIES (AUDIO-ONLY MODE)
+// 4. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
 // ==========================================
 mediaInput.addEventListener("change", async (e) => {
   const files = Array.from(e.target.files);
   if (!files.length) return;
 
-  const newEntries = files.map((file) => {
+  const startIdx = library.length;
+  for (const file of files) {
     const isVideo = file.type.startsWith("video/") || /\.(mp4|mkv|webm|avi|mov)$/i.test(file.name);
-    return {
-      title: file.name.replace(/\.[^/.]+$/, ""),
-      ext: file.name.split(".").pop(),
-      isMovie: isVideo,
-      blob: file,
+    const kind = isVideo ? "movie" : "song";
+    const title = file.name.replace(/\.[^/.]+$/, "");
+    const ext = file.name.split(".").pop();
+    const id = await addTrackToDB({ title, ext, kind, blob: file });
+    library.push({
+      id,
+      title,
+      ext,
+      kind,
       url: URL.createObjectURL(file)
-    };
-  });
+    });
+  }
 
-  const startPlayIdx = library.length;
-  library.push(...newEntries);
-  await saveFilesToDB(newEntries);
-
-  statusText.textContent = `${library.length} offline media files`;
+  statusText.textContent = `${library.length} saved in RK Music`;
   renderList();
-  playIndex(startPlayIdx);
+  playIndex(startIdx);
 });
 
+// ==========================================
+// 5. RECORD AUDIO (BUILT-IN & EXTERNAL MIC) -> SAVE TO LIST
+// ==========================================
+startRecBtn.addEventListener("click", async () => {
+  try {
+    audio.pause();
+    initAudioGraph();
+    if (audioCtx.state === "suspended") await audioCtx.resume();
+
+    const selectedMicId = micDeviceSelect.value;
+    const constraints = {
+      audio: selectedMicId
+        ? { deviceId: { exact: selectedMicId }, echoCancellation: false, noiseSuppression: false }
+        : { echoCancellation: false, noiseSuppression: false }
+    };
+
+    recStream = await navigator.mediaDevices.getUserMedia(constraints);
+    const micSource = audioCtx.createMediaStreamSource(recStream);
+    micSource.connect(analyser);
+
+    recordedChunks = [];
+    mediaRecorder = new MediaRecorder(recStream);
+    mediaRecorder.ondataavailable = (ev) => {
+      if (ev.data.size > 0) recordedChunks.push(ev.data);
+    };
+
+    mediaRecorder.onstop = async () => {
+      const mime = mediaRecorder.mimeType || "audio/webm";
+      const blob = new Blob(recordedChunks, { type: mime });
+      const customName = recNameInput.value.trim();
+      const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+      const title = customName || `RK Recording (${stamp})`;
+
+      const id = await addTrackToDB({ title, ext: "REC", kind: "rec", blob });
+      const newIdx = library.length;
+      library.push({
+        id,
+        title,
+        ext: "REC",
+        kind: "rec",
+        url: URL.createObjectURL(blob)
+      });
+
+      recNameInput.value = "";
+      statusText.textContent = `Saved "${title}" to Lists`;
+      switchMode("lists");
+      playIndex(newIdx);
+    };
+
+    mediaRecorder.start();
+    startRecBtn.disabled = true;
+    stopRecBtn.disabled = false;
+    recTimer.classList.add("recording");
+    mediaTypeBadge.textContent = "🎙️ RECORDING MIC...";
+    mediaTypeBadge.className = "type-badge rec";
+    trackTitle.textContent = "Recording from Microphone...";
+    trackSub.textContent = "Tap 'Save to List' when finished";
+
+    recSeconds = 0;
+    recTimer.textContent = "00:00";
+    recInterval = setInterval(() => {
+      recSeconds++;
+      const m = String(Math.floor(recSeconds / 60)).padStart(2, "0");
+      const s = String(recSeconds % 60).padStart(2, "0");
+      recTimer.textContent = `${m}:${s}`;
+    }, 1000);
+  } catch (err) {
+    alert("Could not access microphone. Check mic connection and permission.");
+  }
+});
+
+stopRecBtn.addEventListener("click", () => {
+  if (mediaRecorder && mediaRecorder.state !== "inactive") {
+    mediaRecorder.stop();
+  }
+  if (recStream) {
+    recStream.getTracks().forEach((t) => t.stop());
+    recStream = null;
+  }
+  clearInterval(recInterval);
+  startRecBtn.disabled = false;
+  stopRecBtn.disabled = true;
+  recTimer.classList.remove("recording");
+});
+
+// ==========================================
+// 6. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
+// ==========================================
+function updateNetworkStatus() {
+  if (navigator.onLine) {
+    netBanner.textContent = "🟢 Internet Connected — Search Songs or Paste Direct Audio URL";
+    netBanner.classList.remove("offline");
+    btStatus.textContent = "🌐 Online";
+  } else {
+    netBanner.textContent = "🔴 Offline Mode — Connect to internet to search or download songs";
+    netBanner.classList.add("offline");
+    btStatus.textContent = "📡 Offline";
+  }
+}
+window.addEventListener("online", updateNetworkStatus);
+window.addEventListener("offline", updateNetworkStatus);
+updateNetworkStatus();
+
+async function saveRemoteAudioToList(url, customTitle) {
+  if (!navigator.onLine) {
+    alert("Internet connection required to download songs.");
+    return;
+  }
+  try {
+    statusText.textContent = "Downloading audio to list...";
+    const res = await fetch(url);
+    if (!res.ok) throw new Error("Download failed");
+    const blob = await res.blob();
+    const title = customTitle || decodeURIComponent(url.split("/").pop().split("?")[0]).replace(/\.[^/.]+$/, "") || "Downloaded Song";
+    const id = await addTrackToDB({ title, ext: "MP3", kind: "song", blob });
+    const newIdx = library.length;
+    library.push({
+      id,
+      title,
+      ext: "MP3",
+      kind: "song",
+      url: URL.createObjectURL(blob)
+    });
+    statusText.textContent = `Saved "${title}" to Lists`;
+    switchMode("lists");
+    playIndex(newIdx);
+  } catch (err) {
+    statusText.textContent = "Download blocked by website CORS";
+    alert("Could not fetch directly due to website security (CORS) or invalid link. Paste a direct .mp3/.m4a file link or use Search.");
+  }
+}
+
+downloadUrlBtn.addEventListener("click", () => {
+  const url = directUrlInput.value.trim();
+  if (!url) return;
+  saveRemoteAudioToList(url, "");
+  directUrlInput.value = "";
+});
+
+onlineSearchBtn.addEventListener("click", async () => {
+  const term = onlineSearchInput.value.trim();
+  if (!term) return;
+  if (!navigator.onLine) {
+    alert("Connect to the internet first to search songs.");
+    return;
+  }
+  onlineResults.innerHTML = `<li class="empty">Searching "${term}"...</li>`;
+  try {
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&limit=15`);
+    const data = await res.json();
+    if (!data.results || !data.results.length) {
+      onlineResults.innerHTML = `<li class="empty">No results found for "${term}".</li>`;
+      return;
+    }
+    onlineResults.innerHTML = "";
+    data.results.forEach((song) => {
+      if (!song.previewUrl) return;
+      const fullTitle = `${song.trackName} - ${song.artistName}`;
+      const li = document.createElement("li");
+      li.innerHTML = `
+        <span class="track-label">🎵 ${fullTitle}</span>
+        <button class="btn-primary">⬇ Save</button>
+      `;
+      li.querySelector("button").addEventListener("click", () => {
+        saveRemoteAudioToList(song.previewUrl, fullTitle);
+      });
+      onlineResults.appendChild(li);
+    });
+  } catch {
+    onlineResults.innerHTML = `<li class="empty">Search failed. Check your internet connection.</li>`;
+  }
+});
+
+// ==========================================
+// 7. PLAYLIST RENDERING & PLAYBACK
+// ==========================================
 function renderList() {
   const q = searchInput.value.trim().toLowerCase();
   playlistEl.innerHTML = "";
@@ -240,35 +474,65 @@ function renderList() {
     .map((item, idx) => ({ ...item, idx }))
     .filter((item) => {
       const matchesQuery = item.title.toLowerCase().includes(q);
-      if (currentMode === "movie") return matchesQuery && item.isMovie;
+      if (currentMode === "movie") return matchesQuery && item.kind === "movie";
+      if (listFilter !== "all") return matchesQuery && item.kind === listFilter;
       return matchesQuery;
     });
 
   if (!filtered.length) {
-    playlistEl.innerHTML = `<li class="empty">No ${currentMode === "movie" ? "movies" : "media"} found. Tap <strong>+ Add Songs / Movies</strong>.</li>`;
+    playlistEl.innerHTML = `<li class="empty">No tracks in this list yet. Tap <strong>+ Add Files</strong>, <strong>🎙️ Record</strong>, or <strong>🌐 Online</strong>.</li>`;
     return;
   }
 
   filtered.forEach((item) => {
     const li = document.createElement("li");
     if (item.idx === currentIndex) li.classList.add("active");
+
+    const icon = item.kind === "movie" ? "🎬" : item.kind === "rec" ? "🎙️" : "🎵";
+    const pillClass = item.kind === "movie" ? "movie-pill" : item.kind === "rec" ? "rec-pill" : "";
+    const badgeLabel = item.kind === "movie" ? "MOVIE AUDIO" : item.kind === "rec" ? "RECORDING" : item.ext;
+
     li.innerHTML = `
-      <span class="track-label">${item.isMovie ? "🎬" : "🎵"} ${item.title}</span>
-      <span class="pill ${item.isMovie ? "movie-pill" : ""}">${item.isMovie ? "MOVIE AUDIO" : item.ext}</span>
+      <span class="track-label">${icon} ${item.title}</span>
+      <div class="item-right">
+        <span class="pill ${pillClass}">${badgeLabel}</span>
+        <button class="del-btn" title="Remove">✕</button>
+      </div>
     `;
-    li.addEventListener("click", () => playIndex(item.idx));
+
+    li.querySelector(".track-label").addEventListener("click", () => playIndex(item.idx));
+    li.querySelector(".del-btn").addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      await deleteTrackFromDB(item.id);
+      URL.revokeObjectURL(item.url);
+      library.splice(item.idx, 1);
+      if (currentIndex === item.idx) {
+        audio.pause();
+        currentIndex = -1;
+      } else if (currentIndex > item.idx) {
+        currentIndex--;
+      }
+      statusText.textContent = `${library.length} saved in RK Music`;
+      renderList();
+    });
+
     playlistEl.appendChild(li);
   });
 }
 
 searchInput.addEventListener("input", renderList);
 
-// ==========================================
-// 5. AUDIO-ONLY PLAYBACK & LOCK-SCREEN CONTROLS
-// ==========================================
+filterPills.forEach((pill) => {
+  pill.addEventListener("click", () => {
+    filterPills.forEach((p) => p.classList.remove("active"));
+    pill.classList.add("active");
+    listFilter = pill.dataset.filter;
+    renderList();
+  });
+});
+
 function playIndex(idx) {
   if (idx < 0 || idx >= library.length) return;
-  stopLiveMic();
   initAudioGraph();
   if (audioCtx.state === "suspended") audioCtx.resume();
 
@@ -278,19 +542,27 @@ function playIndex(idx) {
   audio.play();
 
   trackTitle.textContent = item.title;
-  trackSub.textContent = item.isMovie
-    ? "Movie Audio-Only Mode • Video disabled to save battery"
-    : "Local Offline Audio";
+  if (item.kind === "movie") {
+    trackSub.textContent = "Movie Audio-Only Mode • Video disabled to save battery";
+    mediaTypeBadge.textContent = "🎬 MOVIE AUDIO-ONLY";
+    mediaTypeBadge.className = "type-badge movie";
+  } else if (item.kind === "rec") {
+    trackSub.textContent = "Saved Microphone Recording";
+    mediaTypeBadge.textContent = "🎙️ SAVED RECORDING";
+    mediaTypeBadge.className = "type-badge rec";
+  } else {
+    trackSub.textContent = "RK Music Offline Audio";
+    mediaTypeBadge.textContent = "🎵 RK MUSIC AUDIO";
+    mediaTypeBadge.className = "type-badge";
+  }
 
-  mediaTypeBadge.textContent = item.isMovie ? "🎬 MOVIE AUDIO-ONLY" : "🎵 MUSIC AUDIO";
-  mediaTypeBadge.classList.toggle("movie", item.isMovie);
   playBtn.textContent = "⏸";
   renderList();
 
   if ("mediaSession" in navigator) {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: item.title,
-      artist: item.isMovie ? "RK Movie Audio" : "RK Music"
+      artist: "RK Music"
     });
     navigator.mediaSession.setActionHandler("play", () => { audio.play(); playBtn.textContent = "⏸"; });
     navigator.mediaSession.setActionHandler("pause", () => { audio.pause(); playBtn.textContent = "▶"; });
@@ -299,104 +571,51 @@ function playIndex(idx) {
   }
 }
 
-// ==========================================
-// 6. LIVE MICROPHONE VISUALIZER MODE
-// ==========================================
-async function startLiveMic() {
-  audio.pause();
-  playBtn.textContent = "▶";
-  initAudioGraph();
-  if (audioCtx.state === "suspended") audioCtx.resume();
-  try {
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    micSource = audioCtx.createMediaStreamSource(micStream);
-    micSource.connect(analyser);
-    trackTitle.textContent = "Live Microphone Visualizer";
-    trackSub.textContent = "Listening to ambient sound & voice";
-    mediaTypeBadge.textContent = "🎙️ LIVE MIC";
-  } catch {
-    alert("Microphone permission is required for Live Mic mode.");
-  }
+// Mode Switching
+function switchMode(mode) {
+  currentMode = mode;
+  tabs.forEach((t) => t.classList.toggle("active", t.dataset.mode === mode));
+  listsHeaderBtn.classList.toggle("active", mode === "lists");
+
+  const isListView = mode === "lists" || mode === "movie";
+  playlistContainer.classList.toggle("hidden", !isListView);
+  loaderBar.classList.toggle("hidden", !isListView);
+  filterRow.classList.toggle("hidden", mode !== "lists");
+  recordContainer.classList.toggle("hidden", mode !== "record");
+  onlineContainer.classList.toggle("hidden", mode !== "online");
+  appsContainer.classList.toggle("hidden", mode !== "apps");
+
+  if (mode === "record") populateMicrophones();
+  if (mode === "online") updateNetworkStatus();
+  if (isListView) renderList();
 }
 
-function stopLiveMic() {
-  if (micStream) {
-    micStream.getTracks().forEach((t) => t.stop());
-    micStream = null;
-  }
-}
+tabs.forEach((tab) => tab.addEventListener("click", () => switchMode(tab.dataset.mode)));
+listsHeaderBtn.addEventListener("click", () => switchMode("lists"));
 
-// Mode Switcher Tabs
-tabs.forEach((tab) => {
-  tab.addEventListener("click", () => {
-    tabs.forEach((t) => t.classList.remove("active"));
-    tab.classList.add("active");
-    currentMode = tab.dataset.mode;
-
-    playlistContainer.classList.toggle("hidden", currentMode === "apps");
-    appsContainer.classList.toggle("hidden", currentMode !== "apps");
-    loaderBar.classList.toggle("hidden", currentMode === "apps" || currentMode === "mic");
-
-    if (currentMode === "mic") {
-      startLiveMic();
-    } else {
-      stopLiveMic();
-      renderList();
-    }
-  });
-});
-
-// Transport & Seek Controls
+// Transport & Seek
 playBtn.addEventListener("click", () => {
   if (!library.length) return;
-  if (currentIndex === -1) {
-    playIndex(0);
-    return;
-  }
-  if (audio.paused) {
-    audio.play();
-    playBtn.textContent = "⏸";
-  } else {
-    audio.pause();
-    playBtn.textContent = "▶";
-  }
+  if (currentIndex === -1) { playIndex(0); return; }
+  if (audio.paused) { audio.play(); playBtn.textContent = "⏸"; }
+  else { audio.pause(); playBtn.textContent = "▶"; }
 });
 
 nextBtn.addEventListener("click", () => {
   if (!library.length) return;
-  const next = isShuffle
-    ? Math.floor(Math.random() * library.length)
-    : (currentIndex + 1) % library.length;
+  const next = isShuffle ? Math.floor(Math.random() * library.length) : (currentIndex + 1) % library.length;
   playIndex(next);
 });
 
 prevBtn.addEventListener("click", () => {
   if (!library.length) return;
-  if (audio.currentTime > 3) {
-    audio.currentTime = 0;
-    return;
-  }
+  if (audio.currentTime > 3) { audio.currentTime = 0; return; }
   playIndex((currentIndex - 1 + library.length) % library.length);
 });
 
-shuffleBtn.addEventListener("click", () => {
-  isShuffle = !isShuffle;
-  shuffleBtn.classList.toggle("active", isShuffle);
-});
-
-repeatBtn.addEventListener("click", () => {
-  repeatMode = repeatMode === "all" ? "one" : "all";
-  repeatBtn.textContent = repeatMode === "one" ? "↻1" : "↻";
-});
-
-audio.addEventListener("ended", () => {
-  if (repeatMode === "one") {
-    audio.currentTime = 0;
-    audio.play();
-  } else {
-    nextBtn.click();
-  }
-});
+shuffleBtn.addEventListener("click", () => { isShuffle = !isShuffle; shuffleBtn.classList.toggle("active", isShuffle); });
+repeatBtn.addEventListener("click", () => { repeatMode = repeatMode === "all" ? "one" : "all"; repeatBtn.textContent = repeatMode === "one" ? "↻1" : "↻"; });
+audio.addEventListener("ended", () => repeatMode === "one" ? audio.play() : nextBtn.click());
 
 audio.addEventListener("timeupdate", () => {
   if (!audio.duration) return;
@@ -411,29 +630,15 @@ seekBar.addEventListener("input", () => {
 });
 
 // Equalizer Controls
-eqBtn.addEventListener("click", () => {
-  eqPanel.classList.toggle("hidden");
-  eqBtn.classList.toggle("active");
-});
-
-eqSliders.forEach((s) => {
-  s.addEventListener("input", () => {
-    initAudioGraph();
-    filters[s.dataset.band].gain.value = Number(s.value);
-  });
-});
-
+eqBtn.addEventListener("click", () => { eqPanel.classList.toggle("hidden"); eqBtn.classList.toggle("active"); });
+eqSliders.forEach((s) => s.addEventListener("input", () => { initAudioGraph(); filters[s.dataset.band].gain.value = Number(s.value); }));
 eqPreset.addEventListener("change", () => {
   initAudioGraph();
-  (PRESETS[eqPreset.value] || PRESETS.flat).forEach((v, i) => {
-    eqSliders[i].value = v;
-    filters[i].gain.value = v;
-  });
+  (PRESETS[eqPreset.value] || PRESETS.flat).forEach((v, i) => { eqSliders[i].value = v; filters[i].gain.value = v; });
 });
 
-// Boot: Load saved offline library & register Service Worker
+// Boot
 loadSavedLibrary();
-
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
