@@ -363,7 +363,6 @@ function initAudioGraph() {
     return bq;
   });
 
-  // Chain: source -> EQ filters -> GainNode (0-200%) -> Analyser -> Output
   source.connect(filters[0]);
   for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
   filters[4].connect(gainNode);
