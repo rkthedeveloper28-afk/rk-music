@@ -1,4 +1,4 @@
-const CACHE_NAME = "rk-music-v6";
+const CACHE_NAME = "rk-music-live-v1";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -28,7 +28,15 @@ self.addEventListener("fetch", (event) => {
   if (!event.request.url.startsWith(self.location.origin)) {
     return;
   }
+
+  // Network-first: fetches latest GitHub updates when online, falls back to cache when offline
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((networkResponse) => {
+        const copy = networkResponse.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+        return networkResponse;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
