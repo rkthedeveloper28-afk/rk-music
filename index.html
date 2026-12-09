@@ -29,7 +29,7 @@
     </div>
   </div>
 
-  <!-- SETTINGS MODAL (Contains Clear List & Extra Options) -->
+  <!-- SETTINGS MODAL -->
   <div id="settingsModal" class="perm-overlay hidden">
     <div class="perm-card settings-card">
       <div class="settings-header">
@@ -93,7 +93,7 @@
       <input type="search" id="searchInput" placeholder="Search saved lists..." />
     </div>
 
-    <!-- Clean Filter Pills (Clear button moved to Settings) -->
+    <!-- Clean Filter Pills -->
     <div class="filter-row" id="filterRow">
       <button class="filter-pill active" data-filter="all">All</button>
       <button class="filter-pill" data-filter="song">🎵 Songs</button>
@@ -143,6 +143,13 @@
         <button id="playBtn" class="play-main" title="Play/Pause">▶</button>
         <button id="nextBtn" class="t-btn" title="Next">⏭</button>
         <button id="repeatBtn" class="t-btn active" title="Repeat">↻</button>
+      </div>
+
+      <!-- SOUND BAR (Volume + Loudness Boost up to 200%) -->
+      <div class="sound-bar">
+        <button id="muteBtn" class="sound-btn" title="Mute / Unmute">🔊</button>
+        <input type="range" id="volumeBar" min="0" max="200" value="100" step="1" />
+        <span id="volumeLabel" class="vol-label">100%</span>
       </div>
     </section>
 
