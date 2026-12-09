@@ -37,6 +37,11 @@ const eqSliders = document.querySelectorAll(".eq-band");
 const tabs = document.querySelectorAll(".tab");
 const filterPills = document.querySelectorAll(".filter-pill[data-filter]");
 
+// Sound Bar Elements
+const muteBtn = document.getElementById("muteBtn");
+const volumeBar = document.getElementById("volumeBar");
+const volumeLabel = document.getElementById("volumeLabel");
+
 // Containers
 const playlistContainer = document.getElementById("playlistContainer");
 const recordContainer = document.getElementById("recordContainer");
@@ -72,9 +77,10 @@ let currentIndex = -1;
 let isShuffle = false;
 let repeatMode = "all";
 let deferredInstallPrompt = null;
+let lastVolumeBeforeMute = 100;
 
 // Web Audio & Recorder State
-let audioCtx, analyser, filters = [];
+let audioCtx, analyser, gainNode, filters = [];
 let mediaRecorder = null, recordedChunks = [], recStream = null, recInterval = null, recSeconds = 0;
 
 const EQ_FREQS = [60, 230, 910, 3600, 14000];
@@ -129,7 +135,53 @@ speedSelect.addEventListener("change", () => {
 });
 
 // ==========================================
-// 2. INDEXEDDB OFFLINE PLAYLIST STORAGE
+// 2. SOUND BAR (0% - 200% GAIN & MUTE)
+// ==========================================
+function applyVolume(pct) {
+  const val = Math.max(0, Math.min(200, Number(pct)));
+  volumeBar.value = val;
+  volumeLabel.textContent = `${val}%`;
+
+  const isBoosted = val > 100;
+  volumeBar.classList.toggle("boosted", isBoosted);
+  volumeLabel.classList.toggle("boosted", isBoosted);
+
+  if (val === 0) {
+    muteBtn.textContent = "🔇";
+  } else if (val <= 50) {
+    muteBtn.textContent = "🔉";
+  } else {
+    muteBtn.textContent = "🔊";
+  }
+
+  if (gainNode) {
+    gainNode.gain.value = val / 100;
+    audio.volume = 1;
+  } else {
+    audio.volume = Math.min(1, val / 100);
+  }
+}
+
+volumeBar.addEventListener("input", () => {
+  initAudioGraph();
+  if (Number(volumeBar.value) > 0) {
+    lastVolumeBeforeMute = Number(volumeBar.value);
+  }
+  applyVolume(volumeBar.value);
+});
+
+muteBtn.addEventListener("click", () => {
+  initAudioGraph();
+  if (Number(volumeBar.value) > 0) {
+    lastVolumeBeforeMute = Number(volumeBar.value);
+    applyVolume(0);
+  } else {
+    applyVolume(lastVolumeBeforeMute || 100);
+  }
+});
+
+// ==========================================
+// 3. INDEXEDDB OFFLINE PLAYLIST STORAGE
 // ==========================================
 const DB_NAME = "RKMusicOfflineDB";
 const STORE_NAME = "tracks";
@@ -214,7 +266,7 @@ clearSavedBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 3. EXPORT / DOWNLOAD TO DEVICE FOLDER
+// 4. EXPORT / DOWNLOAD TO DEVICE FOLDER
 // ==========================================
 function exportTrackToDevice(item) {
   const safeName = item.title.replace(/[\\/:*?"<>|]/g, "_").trim() || "RK_Music_Track";
@@ -235,7 +287,7 @@ function exportTrackToDevice(item) {
 }
 
 // ==========================================
-// 4. STARTUP PERMISSIONS & EXTERNAL MIC SCAN
+// 5. STARTUP PERMISSIONS & EXTERNAL MIC SCAN
 // ==========================================
 async function populateMicrophones() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
@@ -290,7 +342,7 @@ refreshMicBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 5. WEB AUDIO GRAPH & 5-BAND EQUALIZER
+// 6. WEB AUDIO GRAPH, GAIN BOOST & EQUALIZER
 // ==========================================
 function initAudioGraph() {
   if (audioCtx) return;
@@ -300,6 +352,9 @@ function initAudioGraph() {
   analyser = audioCtx.createAnalyser();
   analyser.fftSize = 128;
 
+  gainNode = audioCtx.createGain();
+  gainNode.gain.value = Number(volumeBar.value) / 100;
+
   filters = EQ_FREQS.map((f, i) => {
     const bq = audioCtx.createBiquadFilter();
     bq.type = i === 0 ? "lowshelf" : i === 4 ? "highshelf" : "peaking";
@@ -308,10 +363,14 @@ function initAudioGraph() {
     return bq;
   });
 
+  // Chain: source -> EQ filters -> GainNode (0-200%) -> Analyser -> Output
   source.connect(filters[0]);
   for (let i = 0; i < filters.length - 1; i++) filters[i].connect(filters[i + 1]);
-  filters[4].connect(analyser);
+  filters[4].connect(gainNode);
+  gainNode.connect(analyser);
   analyser.connect(audioCtx.destination);
+
+  applyVolume(volumeBar.value);
   renderVisualizer();
 }
 
@@ -344,7 +403,7 @@ function renderVisualizer() {
 }
 
 // ==========================================
-// 6. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
+// 7. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
 // ==========================================
 mediaInput.addEventListener("change", async (e) => {
   const files = Array.from(e.target.files);
@@ -374,7 +433,7 @@ mediaInput.addEventListener("change", async (e) => {
 });
 
 // ==========================================
-// 7. RECORD AUDIO (BUILT-IN & EXTERNAL MIC)
+// 8. RECORD AUDIO (BUILT-IN & EXTERNAL MIC)
 // ==========================================
 startRecBtn.addEventListener("click", async () => {
   try {
@@ -462,7 +521,7 @@ stopRecBtn.addEventListener("click", () => {
 });
 
 // ==========================================
-// 8. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
+// 9. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
 // ==========================================
 function updateNetworkStatus() {
   if (navigator.onLine) {
@@ -555,7 +614,7 @@ onlineSearchBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 9. PLAYLIST RENDERING & PLAYBACK
+// 10. PLAYLIST RENDERING & PLAYBACK
 // ==========================================
 function renderList() {
   const q = searchInput.value.trim().toLowerCase();
