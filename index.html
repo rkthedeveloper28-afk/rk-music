@@ -3,109 +3,127 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0f172a" />
-  <title>RK Music — Local Player</title>
+  <meta name="theme-color" content="#070b14" />
+  <title>RK Media Pro</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
+  <!-- STARTUP PERMISSION SCREEN -->
+  <div id="permModal" class="perm-overlay">
+    <div class="perm-card">
+      <div class="perm-logo">RK</div>
+      <h2>Device Access Required</h2>
+      <p>Grant permissions to play local music, run movies in audio-only mode, connect nearby devices, and enable lock-screen controls.</p>
+      <ul class="perm-list">
+        <li>🎵 Music &amp; Audio Files</li>
+        <li>🎬 Videos &amp; Photos (Audio-Only Movie Mode)</li>
+        <li>📡 Nearby Devices (Bluetooth / Earbuds)</li>
+        <li>🎙️ Microphone (Live Voice Visualizer)</li>
+        <li>🔔 Notifications (Background Player)</li>
+      </ul>
+      <button id="grantPermBtn" class="btn-glow">Allow All Permissions</button>
+      <button id="skipPermBtn" class="btn-text">Continue to Player</button>
+    </div>
+  </div>
+
+  <!-- MAIN OFFLINE PLAYER SHELL -->
   <div class="app">
-    <!-- Top Header -->
     <header class="topbar">
       <div class="brand">
         <span class="logo-badge">RK</span>
         <div>
-          <h1>RK Music</h1>
-          <p id="trackCount">No folder loaded</p>
+          <h1>RK Media Pro</h1>
+          <p id="statusText">Offline Ready • Local Engine</p>
         </div>
       </div>
-      <div class="header-actions">
-        <button id="eqToggleBtn" class="btn-secondary" title="Equalizer">EQ</button>
-        <label class="btn-primary" for="folderInput">
-          + Load Songs
-        </label>
-        <input type="file" id="folderInput" accept="audio/*" multiple webkitdirectory directory hidden />
+      <div class="top-btns">
+        <button id="eqBtn" class="chip-btn">EQ</button>
+        <button id="clearSavedBtn" class="chip-btn" title="Clear Saved Library">🗑️</button>
+        <button id="permReopenBtn" class="chip-btn" title="Permissions">⚙️</button>
       </div>
     </header>
 
-    <!-- Search Bar -->
-    <div class="search-wrap">
-      <input type="search" id="searchInput" placeholder="Search songs in loaded folder..." />
-      <label class="btn-files-alt" for="filesInput" title="Pick individual audio files">Pick Files</label>
-      <input type="file" id="filesInput" accept="audio/*" multiple hidden />
+    <!-- Mode Switcher Tabs -->
+    <nav class="mode-tabs">
+      <button class="tab active" data-mode="music">🎵 All Media</button>
+      <button class="tab" data-mode="movie">🎬 Movie Audio</button>
+      <button class="tab" data-mode="mic">🎙️ Live Mic</button>
+      <button class="tab" data-mode="apps">🚀 Apps</button>
+    </nav>
+
+    <!-- Media Loader & Search -->
+    <div class="loader-bar" id="loaderBar">
+      <label class="btn-primary" for="mediaInput">+ Add Songs / Movies</label>
+      <input type="file" id="mediaInput" accept="audio/*,video/*,.mkv,.mp4,.mp3,.m4a,.flac,.wav,.ogg" multiple hidden />
+      <input type="search" id="searchInput" placeholder="Search saved tracks or movies..." />
     </div>
 
     <!-- Collapsible 5-Band Equalizer -->
     <section id="eqPanel" class="eq-panel hidden">
-      <div class="eq-header">
-        <span>5-Band Equalizer</span>
+      <div class="eq-top">
+        <span>5-Band DSP Equalizer</span>
         <select id="eqPreset">
           <option value="flat">Flat</option>
-          <option value="bass">Bass Boost</option>
-          <option value="vocal">Vocal Clear</option>
-          <option value="treble">Treble Boost</option>
+          <option value="bass">Cinema Bass</option>
+          <option value="vocal">Dialogue / Vocal</option>
+          <option value="treble">Crystal Treble</option>
         </select>
       </div>
-      <div class="eq-sliders">
-        <div class="band">
-          <input type="range" class="eq-band" data-band="0" min="-12" max="12" value="0" step="1" />
-          <label>60Hz</label>
-        </div>
-        <div class="band">
-          <input type="range" class="eq-band" data-band="1" min="-12" max="12" value="0" step="1" />
-          <label>230Hz</label>
-        </div>
-        <div class="band">
-          <input type="range" class="eq-band" data-band="2" min="-12" max="12" value="0" step="1" />
-          <label>910Hz</label>
-        </div>
-        <div class="band">
-          <input type="range" class="eq-band" data-band="3" min="-12" max="12" value="0" step="1" />
-          <label>3.6kHz</label>
-        </div>
-        <div class="band">
-          <input type="range" class="eq-band" data-band="4" min="-12" max="12" value="0" step="1" />
-          <label>14kHz</label>
-        </div>
+      <div class="eq-grid">
+        <div class="band"><input type="range" class="eq-band" data-band="0" min="-12" max="12" value="0" /><label>60Hz</label></div>
+        <div class="band"><input type="range" class="eq-band" data-band="1" min="-12" max="12" value="0" /><label>230Hz</label></div>
+        <div class="band"><input type="range" class="eq-band" data-band="2" min="-12" max="12" value="0" /><label>910Hz</label></div>
+        <div class="band"><input type="range" class="eq-band" data-band="3" min="-12" max="12" value="0" /><label>3.6k</label></div>
+        <div class="band"><input type="range" class="eq-band" data-band="4" min="-12" max="12" value="0" /><label>14k</label></div>
       </div>
     </section>
 
-    <!-- Visualizer & Now Playing Card -->
-    <section class="now-playing-card">
+    <!-- Visualizer & Now Playing Deck -->
+    <section class="deck">
+      <div class="badge-row">
+        <span id="mediaTypeBadge" class="type-badge">AUDIO ENGINE</span>
+        <span id="btStatus" class="bt-badge">📡 Nearby Ready</span>
+      </div>
       <canvas id="visualizer"></canvas>
-      <div class="track-meta">
-        <h2 id="currentTitle">Select a folder or audio files</h2>
-        <p id="currentArtist">100% Local • Offline Ready</p>
+      <div class="now-meta">
+        <h2 id="trackTitle">No media playing</h2>
+        <p id="trackSub">Add songs or select any movie file to play its audio track</p>
       </div>
-
-      <!-- Progress Bar -->
-      <div class="progress-wrap">
-        <span id="currentTime">0:00</span>
+      <div class="seek-row">
+        <span id="curTime">0:00</span>
         <input type="range" id="seekBar" min="0" max="100" value="0" step="0.1" />
-        <span id="totalTime">0:00</span>
+        <span id="durTime">0:00</span>
       </div>
-
-      <!-- Transport Controls -->
-      <div class="controls">
-        <button id="shuffleBtn" class="ctrl-btn" title="Shuffle">⇄</button>
-        <button id="prevBtn" class="ctrl-btn" title="Previous">⏮</button>
-        <button id="playPauseBtn" class="play-btn" title="Play/Pause">▶</button>
-        <button id="nextBtn" class="ctrl-btn" title="Next">⏭</button>
-        <button id="repeatBtn" class="ctrl-btn" title="Repeat">↻</button>
+      <div class="transport">
+        <button id="shuffleBtn" class="t-btn" title="Shuffle">⇄</button>
+        <button id="prevBtn" class="t-btn" title="Previous">⏮</button>
+        <button id="playBtn" class="play-main" title="Play/Pause">▶</button>
+        <button id="nextBtn" class="t-btn" title="Next">⏭</button>
+        <button id="repeatBtn" class="t-btn active" title="Repeat">↻</button>
       </div>
     </section>
 
     <!-- Playlist -->
-    <main class="playlist-wrap">
+    <main class="list-box" id="playlistContainer">
       <ul id="playlist" class="playlist">
-        <li class="empty-state">
-          Tap <strong>+ Load Songs</strong> (or <strong>Pick Files</strong>) to stream audio directly from your device storage.
-        </li>
+        <li class="empty">Tap <strong>+ Add Songs / Movies</strong> to load and save your offline playlist.</li>
       </ul>
+    </main>
+
+    <!-- Connected Daily Apps Hub -->
+    <main class="apps-grid hidden" id="appsContainer">
+      <a class="app-tile" href="intent://#Intent;package=com.whatsapp;end"><span>💬</span><strong>WhatsApp</strong></a>
+      <a class="app-tile" href="intent://#Intent;package=com.google.android.youtube;end"><span>▶️</span><strong>YouTube</strong></a>
+      <a class="app-tile" href="intent://#Intent;package=com.instagram.android;end"><span>📸</span><strong>Instagram</strong></a>
+      <a class="app-tile" href="intent://#Intent;package=com.android.settings;action=android.settings.BLUETOOTH_SETTINGS;end"><span>🎧</span><strong>Bluetooth</strong></a>
+      <a class="app-tile" href="intent://#Intent;package=com.google.android.apps.nbu.files;end"><span>📁</span><strong>Files</strong></a>
+      <a class="app-tile" href="https://rkthedeveloper28-afk.github.io/rk-official/"><span>🌐</span><strong>RK Hub</strong></a>
     </main>
   </div>
 
-  <audio id="audioPlayer" crossorigin="anonymous"></audio>
+  <!-- Audio-Only Engine (Decodes both Audio & Video files without rendering video frames) -->
+  <audio id="audioEngine" preload="metadata"></audio>
   <script src="app.js"></script>
 </body>
 </html>
