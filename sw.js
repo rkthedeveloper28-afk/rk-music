@@ -1,10 +1,11 @@
-const CACHE_NAME = "rk-music-v2";
+const CACHE_NAME = "rk-music-v4";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
-  "./manifest.json"
+  "./manifest.json",
+  "./logo.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -24,7 +25,6 @@ self.addEventListener("activate", (event) => {
 });
 
 self.addEventListener("fetch", (event) => {
-  // Always let online song search & external audio URLs go to the network
   if (!event.request.url.startsWith(self.location.origin)) {
     return;
   }
