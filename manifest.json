@@ -1,0 +1,21 @@
+{
+  "name": "RK Music — Local Device Player",
+  "short_name": "RK Music",
+  "description": "Offline local device music player with visualizer and equalizer",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0b1120",
+  "theme_color": "#0f172a",
+  "icons": [
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='40' fill='%230b1120'/%3E%3Ctext x='96' y='118' font-family='sans-serif' font-size='76' font-weight='bold' fill='%2338bdf8' text-anchor='middle'%3ERK%3C/text%3E%3C/svg%3E",
+      "sizes": "192x192",
+      "type": "image/svg+xml"
+    },
+    {
+      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Crect width='512' height='512' rx='100' fill='%230b1120'/%3E%3Ctext x='256' y='310' font-family='sans-serif' font-size='200' font-weight='bold' fill='%2338bdf8' text-anchor='middle'%3ERK%3C/text%3E%3C/svg%3E",
+      "sizes": "512x512",
+      "type": "image/svg+xml"
+    }
+  ]
+}
