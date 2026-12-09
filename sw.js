@@ -1,11 +1,11 @@
-const CACHE_NAME = "rk-music-v5";
+const CACHE_NAME = "rk-music-v6";
 const APP_SHELL = [
   "./",
   "./index.html",
   "./style.css",
   "./app.js",
   "./manifest.json",
-  "./logo.png"
+  "./logo.jpg"
 ];
 
 self.addEventListener("install", (event) => {
