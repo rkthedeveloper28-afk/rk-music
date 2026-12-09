@@ -2,7 +2,7 @@ const audio = document.getElementById("audioEngine");
 const permModal = document.getElementById("permModal");
 const grantPermBtn = document.getElementById("grantPermBtn");
 const skipPermBtn = document.getElementById("skipPermBtn");
-
+const checkUpdateBtn = document.getElementById("checkUpdateBtn");
 // Settings Modal Elements
 const settingsModal = document.getElementById("settingsModal");
 const openSettingsBtn = document.getElementById("openSettingsBtn");
@@ -133,7 +133,39 @@ speedSelect.addEventListener("change", () => {
   audio.playbackRate = Number(speedSelect.value);
   statusText.textContent = `Speed set to ${speedSelect.value}x`;
 });
+checkUpdateBtn.addEventListener("click", async () => {
+  if (!navigator.onLine) {
+    alert("Connect to the internet first to check for updates from GitHub.");
+    return;
+  }
 
+  checkUpdateBtn.disabled = true;
+  checkUpdateBtn.textContent = "⏳ Downloading latest update...";
+  statusText.textContent = "Checking GitHub for updates...";
+
+  try {
+    // 1. Delete all old Service Worker caches (leaves IndexedDB songs/recordings safe)
+    if ("caches" in window) {
+      const cacheNames = await caches.keys();
+      await Promise.all(cacheNames.map((name) => caches.delete(name)));
+    }
+
+    // 2. Unregister existing Service Workers so the newest sw.js installs fresh
+    if ("serviceWorker" in navigator) {
+      const registrations = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(registrations.map((reg) => reg.unregister()));
+    }
+
+    // 3. Hard reload bypassing HTTP cache
+    const cleanUrl = window.location.origin + window.location.pathname + "?v=" + Date.now();
+    window.location.replace(cleanUrl);
+  } catch (err) {
+    checkUpdateBtn.disabled = false;
+    checkUpdateBtn.textContent = "🔄 Check for Updates (GitHub Sync)";
+    statusText.textContent = "Update check failed";
+    alert("Could not complete update. Check your internet connection and try again.");
+  }
+});
 // ==========================================
 // 2. SOUND BAR (0% - 200% GAIN & MUTE)
 // ==========================================
