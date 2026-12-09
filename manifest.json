@@ -1,7 +1,7 @@
 {
-  "name": "RK Media Pro",
-  "short_name": "RK Media",
-  "description": "Offline local music and movie audio-only player with equalizer",
+  "name": "RK Music",
+  "short_name": "RK Music",
+  "description": "Offline local music, movie audio-only player, external mic recorder, and song downloader",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
