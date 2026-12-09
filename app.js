@@ -101,6 +101,7 @@ async function addTrackToDB(entry) {
     const req = tx.objectStore(STORE_NAME).add({
       title: entry.title,
       ext: entry.ext,
+      fileExt: entry.fileExt,
       kind: entry.kind, // "song" | "movie" | "rec"
       blob: entry.blob
     });
@@ -122,13 +123,19 @@ async function loadSavedLibrary() {
     const req = tx.objectStore(STORE_NAME).getAll();
     req.onsuccess = () => {
       const records = req.result || [];
-      library = records.map((rec) => ({
-        id: rec.id,
-        title: rec.title,
-        ext: rec.ext,
-        kind: rec.kind || (rec.isMovie ? "movie" : "song"),
-        url: URL.createObjectURL(rec.blob)
-      }));
+      library = records.map((rec) => {
+        const kind = rec.kind || (rec.isMovie ? "movie" : "song");
+        const fallbackExt = kind === "rec" ? "webm" : (rec.ext || "mp3").toLowerCase();
+        return {
+          id: rec.id,
+          title: rec.title,
+          ext: rec.ext,
+          fileExt: rec.fileExt || fallbackExt,
+          kind,
+          blob: rec.blob,
+          url: URL.createObjectURL(rec.blob)
+        };
+      });
       statusText.textContent = `${library.length} saved in RK Music`;
       renderList();
     };
@@ -153,7 +160,28 @@ clearSavedBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 2. STARTUP PERMISSION HANDLER & EXTERNAL MIC SCAN
+// 2. EXPORT / DOWNLOAD TO DEVICE FOLDER
+// ==========================================
+function exportTrackToDevice(item) {
+  const safeName = item.title.replace(/[\\/:*?"<>|]/g, "_").trim() || "RK_Music_Track";
+  const ext = (item.fileExt || (item.kind === "rec" ? "webm" : "mp3")).replace(/^\./, "");
+  const downloadUrl = item.blob ? URL.createObjectURL(item.blob) : item.url;
+
+  const a = document.createElement("a");
+  a.href = downloadUrl;
+  a.download = `${safeName}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+
+  if (item.blob) {
+    setTimeout(() => URL.revokeObjectURL(downloadUrl), 2000);
+  }
+  statusText.textContent = `Exported "${safeName}.${ext}" to Downloads`;
+}
+
+// ==========================================
+// 3. STARTUP PERMISSION HANDLER & EXTERNAL MIC SCAN
 // ==========================================
 async function populateMicrophones() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
@@ -209,7 +237,7 @@ refreshMicBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 3. WEB AUDIO GRAPH & 5-BAND EQUALIZER
+// 4. WEB AUDIO GRAPH & 5-BAND EQUALIZER
 // ==========================================
 function initAudioGraph() {
   if (audioCtx) return;
@@ -263,7 +291,7 @@ function renderVisualizer() {
 }
 
 // ==========================================
-// 4. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
+// 5. LOAD LOCAL SONGS & MOVIES (AUDIO-ONLY)
 // ==========================================
 mediaInput.addEventListener("change", async (e) => {
   const files = Array.from(e.target.files);
@@ -274,13 +302,15 @@ mediaInput.addEventListener("change", async (e) => {
     const isVideo = file.type.startsWith("video/") || /\.(mp4|mkv|webm|avi|mov)$/i.test(file.name);
     const kind = isVideo ? "movie" : "song";
     const title = file.name.replace(/\.[^/.]+$/, "");
-    const ext = file.name.split(".").pop();
-    const id = await addTrackToDB({ title, ext, kind, blob: file });
+    const rawExt = file.name.split(".").pop() || "mp3";
+    const id = await addTrackToDB({ title, ext: rawExt.toUpperCase(), fileExt: rawExt.toLowerCase(), kind, blob: file });
     library.push({
       id,
       title,
-      ext,
+      ext: rawExt.toUpperCase(),
+      fileExt: rawExt.toLowerCase(),
       kind,
+      blob: file,
       url: URL.createObjectURL(file)
     });
   }
@@ -291,7 +321,7 @@ mediaInput.addEventListener("change", async (e) => {
 });
 
 // ==========================================
-// 5. RECORD AUDIO (BUILT-IN & EXTERNAL MIC) -> SAVE TO LIST
+// 6. RECORD AUDIO (BUILT-IN & EXTERNAL MIC) -> SAVE TO LIST
 // ==========================================
 startRecBtn.addEventListener("click", async () => {
   try {
@@ -318,18 +348,21 @@ startRecBtn.addEventListener("click", async () => {
 
     mediaRecorder.onstop = async () => {
       const mime = mediaRecorder.mimeType || "audio/webm";
+      const fileExt = mime.includes("mp4") || mime.includes("m4a") ? "m4a" : mime.includes("ogg") ? "ogg" : "webm";
       const blob = new Blob(recordedChunks, { type: mime });
       const customName = recNameInput.value.trim();
       const stamp = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
       const title = customName || `RK Recording (${stamp})`;
 
-      const id = await addTrackToDB({ title, ext: "REC", kind: "rec", blob });
+      const id = await addTrackToDB({ title, ext: "REC", fileExt, kind: "rec", blob });
       const newIdx = library.length;
       library.push({
         id,
         title,
         ext: "REC",
+        fileExt,
         kind: "rec",
+        blob,
         url: URL.createObjectURL(blob)
       });
 
@@ -376,7 +409,7 @@ stopRecBtn.addEventListener("click", () => {
 });
 
 // ==========================================
-// 6. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
+// 7. ONLINE SONG SEARCH & DIRECT LINK DOWNLOADER
 // ==========================================
 function updateNetworkStatus() {
   if (navigator.onLine) {
@@ -403,14 +436,19 @@ async function saveRemoteAudioToList(url, customTitle) {
     const res = await fetch(url);
     if (!res.ok) throw new Error("Download failed");
     const blob = await res.blob();
-    const title = customTitle || decodeURIComponent(url.split("/").pop().split("?")[0]).replace(/\.[^/.]+$/, "") || "Downloaded Song";
-    const id = await addTrackToDB({ title, ext: "MP3", kind: "song", blob });
+    const urlPath = decodeURIComponent(url.split("/").pop().split("?")[0]);
+    const detectedExt = (urlPath.includes(".") ? urlPath.split(".").pop() : "m4a").toLowerCase();
+    const title = customTitle || urlPath.replace(/\.[^/.]+$/, "") || "Downloaded Song";
+
+    const id = await addTrackToDB({ title, ext: detectedExt.toUpperCase(), fileExt: detectedExt, kind: "song", blob });
     const newIdx = library.length;
     library.push({
       id,
       title,
-      ext: "MP3",
+      ext: detectedExt.toUpperCase(),
+      fileExt: detectedExt,
       kind: "song",
+      blob,
       url: URL.createObjectURL(blob)
     });
     statusText.textContent = `Saved "${title}" to Lists`;
@@ -464,7 +502,7 @@ onlineSearchBtn.addEventListener("click", async () => {
 });
 
 // ==========================================
-// 7. PLAYLIST RENDERING & PLAYBACK
+// 8. PLAYLIST RENDERING (WITH EXPORT BUTTON) & PLAYBACK
 // ==========================================
 function renderList() {
   const q = searchInput.value.trim().toLowerCase();
@@ -496,11 +534,18 @@ function renderList() {
       <span class="track-label">${icon} ${item.title}</span>
       <div class="item-right">
         <span class="pill ${pillClass}">${badgeLabel}</span>
+        <button class="export-btn" title="Export to Downloads">⬇</button>
         <button class="del-btn" title="Remove">✕</button>
       </div>
     `;
 
     li.querySelector(".track-label").addEventListener("click", () => playIndex(item.idx));
+
+    li.querySelector(".export-btn").addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      exportTrackToDevice(item);
+    });
+
     li.querySelector(".del-btn").addEventListener("click", async (ev) => {
       ev.stopPropagation();
       await deleteTrackFromDB(item.id);
