@@ -1,0 +1,13 @@
+{
+  "name": "rk-music",
+  "version": "1.0.0",
+  "description": "RK Music Native Android App",
+  "private": true,
+  "dependencies": {
+    "@capacitor/android": "^6.0.0",
+    "@capacitor/core": "^6.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^6.0.0"
+  }
+}
