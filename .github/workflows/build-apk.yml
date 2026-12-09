@@ -35,30 +35,31 @@ jobs:
           npm install
           npx cap add android
 
-      - name: Apply App Icon & Android Permissions
-        run: |
-          # Set logo.jpg as Android launcher icon across densities
-          for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
-            mkdir -p android/app/src/main/res/$dir
-            cp logo.jpg android/app/src/main/res/$dir/ic_launcher.jpg
-            cp logo.jpg android/app/src/main/res/$dir/ic_launcher_round.jpg
-            rm -f android/app/src/main/res/$dir/ic_launcher.png android/app/src/main/res/$dir/ic_launcher_round.png
-          done
+     - name: Apply App Icon & Android Permissions
+    run: |
+      sudo apt-get update && sudo apt-get install -y imagemagick
+      rm -rf android/app/src/main/res/mipmap-anydpi-v26
+      for dir in mipmap-mdpi mipmap-hdpi mipmap-xhdpi mipmap-xxhdpi mipmap-xxxhdpi; do
+        mkdir -p android/app/src/main/res/$dir
+        rm -f android/app/src/main/res/$dir/ic_launcher*
+        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher.png
+        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher_round.png
+        convert logo.jpg -resize 512x512 android/app/src/main/res/$dir/ic_launcher_foreground.png
+      done
 
-          # Inject Android runtime permissions into AndroidManifest.xml
-          MANIFEST="android/app/src/main/AndroidManifest.xml"
-          sed -i '/<application/i \
-          <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\
-          <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\
-          <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\
-          <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\
-          <uses-permission android:name="android.permission.RECORD_AUDIO" />\
-          <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\
-          <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\
-          <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />\
-          <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' $MANIFEST
+      MANIFEST="android/app/src/main/AndroidManifest.xml"
+      sed -i '/<application/i \
+      <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\
+      <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />\
+      <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />\
+      <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />\
+      <uses-permission android:name="android.permission.RECORD_AUDIO" />\
+      <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\
+      <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />\
+      <uses-permission android:name="android.permission.NEARBY_WIFI_DEVICES" />\
+      <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />' $MANIFEST
 
-          npx cap sync android
+      npx cap sync android
 
       - name: Build Debug APK with Gradle
         run: |
