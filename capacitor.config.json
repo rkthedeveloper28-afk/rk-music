@@ -1,0 +1,9 @@
+{
+  "appId": "com.rkdeveloper.rkmusic",
+  "appName": "RK Music",
+  "webDir": ".",
+  "bundledWebRuntime": false,
+  "android": {
+    "allowMixedContent": true
+  }
+}
